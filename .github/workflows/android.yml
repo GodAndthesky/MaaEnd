@@ -224,6 +224,8 @@ jobs:
           # release，所以这个子模块要带完整历史和 tag；describe 只用提交图，
           # blobless 克隆即可。model 子模块体积大且不参与版本计算，保持浅克隆。
           git submodule update --init --filter=blob:none Android/MaaFwApp
+          git -C Android/MaaFwApp fetch --filter=blob:none https://github.com/GodAndthesky/MaaFwApp.git qnn-ep
+          git -C Android/MaaFwApp checkout FETCH_HEAD
           git submodule update --init --depth 1 assets/resource/model
 
       # 临时：PI 的预设不能按控制器区分，桌面预设带不了只支持移动端的 AndroidOpenGame，
