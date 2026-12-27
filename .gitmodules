@@ -3,7 +3,7 @@
 	url = https://github.com/MaaXYZ/MaaUtils.git
 [submodule "assets/resource/model"]
 	path = assets/resource/model
-	url = https://github.com/MaaEnd/MaaEnd-AI.git
+	url = https://github.com/GodAndthesky/MaaEnd-AI.git
 [submodule "tests/MaaEndTestset"]
 	path = tests/MaaEndTestset
 	url = https://github.com/MaaEnd/MaaEndTestset

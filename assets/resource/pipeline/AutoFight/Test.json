@@ -26,7 +26,7 @@
     "__AutoFightRecognitionScreenTest": {
         "desc": "使用onnx模型整体识别",
         "recognition": "NeuralNetworkDetect",
-        "model": "AutoFight/autofightv13.onnx",
+        "model": "AutoFight/autofightv13_640x320_qnn_w8a16.onnx",
         "next": [
             "__AutoFightRecognitionScreenTest"
         ]
