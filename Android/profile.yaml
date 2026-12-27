@@ -1,3 +1,4 @@
+inference: qnn
 # Android 打包配方。相对路径相对本文件。
 # assets 指向仓库的 assets/；改任务 / agent 不用再设环境变量。
 

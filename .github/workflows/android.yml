@@ -278,6 +278,48 @@ jobs:
             --abi "$FW_ABI" \
             --tag "$MAAFW_VERSION"
 
+      - name: Deploy QNN EP libraries (Snapdragon NPU)
+        working-directory: Android/MaaFwApp
+        if: matrix.variant == 'arm64-v8a' || matrix.variant == 'universal'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FW_ABI: ${{ matrix.variant == 'universal' && 'all' || matrix.variant }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          # QNN EP plugin for ONNX Runtime 1.29+ (plugin EP API, CreateEpFactories)
+          curl -fsSL -o "$tmp/qnn-ep.aar" \
+            "https://repo1.maven.org/maven2/com/qualcomm/qti/onnxruntime-android-qnn/2.3.0/onnxruntime-android-qnn-2.3.0.aar"
+          # Qualcomm QNN runtime backend libraries (HTP / GPU / CPU / System)
+          curl -fsSL -o "$tmp/qnn-runtime.aar" \
+            "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.52.0/qnn-runtime-2.52.0.aar"
+
+          for abi in arm64-v8a x86_64; do
+            if [[ "$FW_ABI" != "all" && "$abi" != "$FW_ABI" ]]; then
+              continue
+            fi
+            target="app/src/main/jniLibs/$abi"
+            mkdir -p "$target"
+            unzip -qo -j "$tmp/qnn-ep.aar" "jni/$abi/*" -d "$target" || true
+            unzip -qo -j "$tmp/qnn-runtime.aar" "jni/$abi/*" -d "$target" || true
+          done
+          ls -lh app/src/main/jniLibs/arm64-v8a/libonnxruntime_providers_qnn.so
+
+          # 把 MaaFramework 自带的 libonnxruntime.so (1.29) 换成 1.32，保持 ABI 兼容；
+          # 若后续 MaaFramework fork 发布带 QNN 的 1.32 版本，可移除这段。
+          curl -fsSL -o "$tmp/ort132.aar" \
+            "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.32.0/onnxruntime-android-1.32.0.aar"
+          for abi in arm64-v8a x86_64; do
+            if [[ "$FW_ABI" != "all" && "$abi" != "$FW_ABI" ]]; then
+              continue
+            fi
+            target="app/src/main/jniLibs/$abi"
+            unzip -qo -j "$tmp/ort132.aar" "jni/$abi/libonnxruntime.so" -d "$target" || true
+          done
+          ls -lh app/src/main/jniLibs/arm64-v8a/libonnxruntime.so
+
       - name: Write local.properties
         working-directory: Android/MaaFwApp
         run: |
