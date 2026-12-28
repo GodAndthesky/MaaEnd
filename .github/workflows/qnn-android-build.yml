@@ -1,0 +1,121 @@
+name: qnn-maafw-cpp-build
+
+on:
+    workflow_dispatch:
+        inputs:
+            build-config:
+                required: true
+                default: 'RelWithDebInfo'
+                type: choice
+                options:
+                    - Debug
+                    - RelWithDebInfo
+                    - Release
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+    cancel-in-progress: true
+
+jobs:
+    meta:
+        uses: ./.github/workflows/meta.yml
+        with:
+            build-config: ${{ inputs.build-config || 'RelWithDebInfo' }}
+
+    android:
+        needs: meta
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                include:
+                    - arch: x86_64
+                    - arch: aarch64
+            fail-fast: false
+
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  submodules: true
+
+            - name: Update MaaUtils
+              if: github.event_name == 'repository_dispatch' && github.event.action == 'MaaUtilsUpdated'
+              run: |
+                  git submodule update --remote source/MaaUtils
+
+            - name: Install dep
+              run: |
+                  sudo apt-get update -y
+                  sudo apt-get install -y ninja-build cmake ccache
+
+            - uses: nttld/setup-ndk@v1
+              id: setup-ndk
+              with:
+                  ndk-version: r29
+
+            - name: Export ANDROID_NDK_ROOT
+              run: echo "ANDROID_NDK_ROOT=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+            - name: Setup ccache
+              uses: Chocobo1/setup-ccache-action@v1
+              with:
+                  remove_stale_cache: false
+
+            - name: Bootstrap MaaDeps
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  python3 tools/maadeps-download.py ${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-android
+
+            - name: Build MAA
+              shell: bash
+              run: |
+                  if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+                      preset='NinjaMulti Android x64'
+                  else
+                      preset='NinjaMulti Android arm64'
+                  fi
+
+                  cmake --preset "$preset" \
+                    -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}'
+
+                  cmake --build --preset "$preset - ${{ needs.meta.outputs.build-config }}" -j 16
+
+            - name: Install
+              shell: bash
+              run: |
+                  if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+                      build_dir='build/android/x86_64'
+                  else
+                      build_dir='build/android/arm64-v8a'
+                  fi
+
+                  cmake --install "$build_dir" --prefix install --config ${{ needs.meta.outputs.build-config }}
+
+                  cp -r docs install
+                  cp README*.md install
+
+                  cp -r sample install
+
+                  cp -r LICENSE.md install
+
+            - name: Download Plugin
+              uses: robinraju/release-downloader@v1
+              with:
+                  repository: MaaXYZ/MaaPluginDemo
+                  tag: ${{ needs.meta.outputs.latest-plugin }}
+                  fileName: '*android-${{ matrix.arch }}*'
+                  out-file-path: 'build/download_plugins'
+                  extract: true
+                  token: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Install Plugin
+              shell: bash
+              run: |
+                  cp -r build/download_plugins/bin install/bin/plugins
+
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: MAA-qnn-android-${{ matrix.arch }}
+                  path: 'install'
+
